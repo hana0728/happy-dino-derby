@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🦖 Dino Derby - HOST</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Pretendard:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  body { font-family: 'Pretendard', sans-serif; background: radial-gradient(circle at 50% 0%, #16213e 0%, #0b0f19 70%); color: #f3f4f6; }
+  .title-font { font-family: 'Black Han Sans', sans-serif; letter-spacing: 1px; }
+  .lane { position: relative; height: 64px; background: linear-gradient(90deg,#1a2f1a,#0f1f0f); border-radius: 12px; overflow: hidden; border: 2px solid #2d4a2d; }
+  .lane::after { content:''; position:absolute; right:8%; top:0; bottom:0; width:4px; background: repeating-linear-gradient(0deg,#fff,#fff 6px,#000 6px,#000 12px); }
+  .dino-runner { position:absolute; top:50%; transform: translateY(-50%); font-size: 2.2rem; transition: left 0.32s linear; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.6)); }
+  .status-badge { position:absolute; top:-6px; right:6px; font-size:0.65rem; padding:1px 6px; border-radius:9999px; font-weight:800; }
+  .feed-item { animation: slideIn 0.25s ease-out; }
+  @keyframes slideIn { from { opacity:0; transform: translateX(-10px); } to { opacity:1; transform: translateX(0); } }
+  .commentary-item { animation: fadeIn 0.3s ease-out; }
+  @keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
+  ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-thumb { background:#374151; border-radius:3px; }
+
+  /* 🌤️ 예고(포캐스트) 화면 연출 */
+  @keyframes popIn { 0% { opacity:0; transform: scale(0.5) rotate(-8deg); } 60% { opacity:1; transform: scale(1.1) rotate(3deg); } 100% { transform: scale(1) rotate(0deg); } }
+  .forecast-emoji { animation: popIn 0.6s cubic-bezier(0.34,1.56,0.64,1); }
+  @keyframes slideUp { from { opacity:0; transform: translateY(20px); } to { opacity:1; transform: translateY(0); } }
+  .forecast-card { animation: slideUp 0.5s ease-out; }
+
+  /* 🎉 컨페티 & 빵빠레 */
+  #confetti-layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 60; }
+  .confetti-piece { position: absolute; top: -20px; width: 10px; height: 16px; opacity: 0.9; animation: confettiFall linear forwards; }
+  @keyframes confettiFall {
+    0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+    100% { transform: translateY(105vh) rotate(720deg); opacity: 0.3; }
+  }
+  @keyframes trophyBounce { 0%,100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-14px) scale(1.08); } }
+  .trophy-bounce { animation: trophyBounce 0.9s ease-in-out infinite; display:inline-block; }
+  @keyframes fanfareText { 0% { opacity:0; transform: scale(0.6); } 30% { opacity:1; transform: scale(1.15); } 45% { transform: scale(1); } 100% { opacity:1; transform: scale(1); } }
+  .fanfare-text { animation: fanfareText 0.7s ease-out; }
+</style>
+</head>
+<body class="min-h-screen p-6">
+
+  <div class="max-w-7xl mx-auto">
+    <div class="flex items-center justify-between mb-6">
+      <h1 class="title-font text-4xl text-amber-400">🦖 DINO DERBY</h1>
+      <div class="flex items-center gap-3">
+        <div class="bg-gray-900/80 border border-gray-700 rounded-xl px-4 py-2 text-sm">
+          <i class="fa-solid fa-users mr-1 text-emerald-400"></i>
+          참가자 <span id="player-count" class="font-black text-emerald-400">0</span>명
+        </div>
+        <div id="phase-badge" class="bg-gray-800 border border-gray-700 rounded-xl px-4 py-2 text-sm font-black text-amber-300">대기중</div>
+        <div id="weather-badge" class="hidden bg-gray-800 border border-gray-700 rounded-xl px-4 py-2 text-sm font-black"></div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- 레이스 트랙 (좌측 2/3) -->
+      <div class="lg:col-span-2 space-y-6">
+
+        <!-- 참가 QR / 대기화면 -->
+        <div id="lobby-panel" class="bg-gray-900/70 border border-gray-800 rounded-3xl p-8 text-center">
+          <p class="text-gray-400 mb-4">아래 QR코드를 스캔하거나 주소를 입력해서 참가하세요</p>
+          <img id="qr-img" class="mx-auto rounded-xl border-4 border-gray-800 mb-4" width="200" height="200">
+          <p id="join-url" class="text-amber-400 font-bold text-lg"></p>
+          <button onclick="hostStartBetting()" class="mt-6 bg-gradient-to-r from-amber-500 to-red-500 hover:scale-105 transition-all text-gray-950 font-black text-xl px-10 py-4 rounded-2xl shadow-xl">
+            🏁 베팅 시작하기
+          </button>
+        </div>
+
+        <!-- 🌤️ 오늘의 날씨 & 트랙 예고 -->
+        <div id="forecast-panel" class="hidden bg-gray-900/70 border border-gray-800 rounded-3xl p-10 text-center">
+          <p class="text-gray-400 mb-1 text-sm">잠시 후 베팅이 시작됩니다...</p>
+          <p class="title-font text-2xl text-amber-400 mb-6">📢 오늘의 레이스 예고</p>
+          <div class="forecast-card bg-gray-800/60 rounded-2xl p-6 mb-4">
+            <div class="forecast-emoji text-7xl mb-2" id="forecast-weather-emoji">☀️</div>
+            <p class="text-xl font-black" id="forecast-weather-label">맑음</p>
+            <p class="text-sm text-gray-400 mt-1" id="forecast-weather-desc"></p>
+          </div>
+          <div class="forecast-card bg-gray-800/60 rounded-2xl p-6" style="animation-delay:0.15s;">
+            <div class="forecast-emoji text-7xl mb-2" id="forecast-track-emoji" style="animation-delay:0.15s;">🏃</div>
+            <p class="text-xl font-black" id="forecast-track-label">단거리 스프린트</p>
+            <p class="text-sm text-gray-400 mt-1" id="forecast-track-desc"></p>
+          </div>
+        </div>
+
+        <!-- 카운트다운 -->
+        <div id="countdown-panel" class="hidden bg-gray-900/70 border border-gray-800 rounded-3xl p-10 text-center">
+          <p class="text-gray-400 mb-2">베팅 마감까지</p>
+          <p id="countdown-num" class="title-font text-8xl text-red-500">5</p>
+        </div>
+
+        <!-- 레이스 트랙 -->
+        <div id="race-panel" class="hidden space-y-3"></div>
+
+        <!-- 결과 -->
+        <div id="result-panel" class="hidden bg-gray-900/70 border border-amber-500/40 rounded-3xl p-8 text-center relative overflow-hidden">
+          <p class="text-3xl mb-2 fanfare-text"><span class="trophy-bounce">🏆</span> 축하합니다! <span class="trophy-bounce" style="animation-delay:0.2s;">🎉</span></p>
+          <p class="text-sm text-gray-400 mb-4">최종 결과</p>
+          <div id="result-list" class="space-y-2 text-left max-w-md mx-auto"></div>
+          <button onclick="hostReset()" class="mt-6 bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 font-bold px-8 py-3 rounded-xl">
+            🔁 새 레이스 시작
+          </button>
+        </div>
+      </div>
+
+      <!-- 해설/피드 (우측 1/3) -->
+      <div class="space-y-4">
+        <div class="bg-gray-900/70 border border-gray-800 rounded-2xl p-4">
+          <p class="text-xs text-gray-500 font-bold mb-2">🎙️ AI 해설위원</p>
+          <div id="commentary-list" class="space-y-2 max-h-64 overflow-y-auto text-sm"></div>
+        </div>
+        <div class="bg-gray-900/70 border border-gray-800 rounded-2xl p-4">
+          <p class="text-xs text-gray-500 font-bold mb-2">💬 실시간 반응</p>
+          <div id="feed-list" class="space-y-1.5 max-h-80 overflow-y-auto text-xs"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="confetti-layer"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    let dinoRoster = [];
+    let trackLength = 100;
+
+    document.getElementById('join-url').innerText = window.location.origin + '/';
+    document.getElementById('qr-img').src = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=' + encodeURIComponent(window.location.origin + '/');
+
+    function hostStartBetting() { socket.emit('hostStartBetting'); }
+    function hostReset() { socket.emit('hostReset'); }
+
+    socket.on('dinoRoster', (roster) => {
+      dinoRoster = roster;
+      buildTrackLanes();
+    });
+
+    function buildTrackLanes() {
+      const panel = document.getElementById('race-panel');
+      panel.innerHTML = dinoRoster.map((d) => `
+        <div class="lane" id="lane-${d.id}">
+          <div class="dino-runner" id="runner-${d.id}" style="left:2%;">${d.emoji}
+            <span class="status-badge hidden" id="status-${d.id}"></span>
+          </div>
+        </div>
+        <p class="text-xs text-gray-500 -mt-2 mb-2 ml-1">${d.emoji} ${d.name}</p>
+      `).join('');
+    }
+
+    function setPhasePanel(phase) {
+      document.getElementById('lobby-panel').classList.toggle('hidden', phase !== 'lobby');
+      document.getElementById('forecast-panel').classList.toggle('hidden', phase !== 'forecast');
+      document.getElementById('countdown-panel').classList.toggle('hidden', phase !== 'betting');
+      document.getElementById('race-panel').classList.toggle('hidden', phase !== 'racing' && phase !== 'finished');
+      document.getElementById('result-panel').classList.toggle('hidden', phase !== 'finished');
+
+      const badge = document.getElementById('phase-badge');
+      const labels = { lobby: '참가자 모집중', forecast: '📢 오늘의 예고', betting: '베팅 마감중', racing: '🔥 레이스 진행중', finished: '🏆 레이스 종료' };
+      badge.innerText = labels[phase] || phase;
+    }
+
+    function renderForecast(weather, trackMode) {
+      if (!weather || !trackMode) return;
+      document.getElementById('forecast-weather-emoji').innerText = weather.emoji;
+      document.getElementById('forecast-weather-label').innerText = weather.label;
+      document.getElementById('forecast-weather-desc').innerText = weather.desc;
+      document.getElementById('forecast-track-emoji').innerText = trackMode.emoji;
+      document.getElementById('forecast-track-label').innerText = trackMode.label;
+      document.getElementById('forecast-track-desc').innerText = `예상 소요시간 약 ${trackMode.targetSeconds}초 · 트랙 길이 ${trackMode.length}m`;
+
+      const wb = document.getElementById('weather-badge');
+      wb.innerText = `${weather.emoji} ${weather.label} · ${trackMode.emoji} ${trackMode.label}`;
+      wb.classList.remove('hidden');
+    }
+
+    let confettiFired = false;
+    function fireConfetti() {
+      const layer = document.getElementById('confetti-layer');
+      const colors = ['#f59e0b', '#ef4444', '#10b981', '#3b82f6', '#a855f7', '#ec4899'];
+      for (let i = 0; i < 70; i++) {
+        const piece = document.createElement('div');
+        piece.className = 'confetti-piece';
+        piece.style.left = Math.random() * 100 + 'vw';
+        piece.style.background = colors[Math.floor(Math.random() * colors.length)];
+        piece.style.animationDuration = (2.2 + Math.random() * 1.8) + 's';
+        piece.style.animationDelay = (Math.random() * 0.6) + 's';
+        piece.style.borderRadius = Math.random() < 0.5 ? '50%' : '2px';
+        layer.appendChild(piece);
+        setTimeout(() => piece.remove(), 5000);
+      }
+    }
+
+    function playFanfare() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const notes = [523.25, 659.25, 783.99, 1046.5]; // C5-E5-G5-C6
+        notes.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'square';
+          osc.frequency.value = freq;
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          const start = ctx.currentTime + i * 0.15;
+          gain.gain.setValueAtTime(0.0001, start);
+          gain.gain.exponentialRampToValueAtTime(0.25, start + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.3);
+          osc.start(start);
+          osc.stop(start + 0.32);
+        });
+      } catch (e) { /* 오디오 재생 실패는 무시 (자동재생 정책 등) */ }
+    }
+
+    socket.on('state', (state) => {
+      document.getElementById('player-count').innerText = state.playerCount;
+      setPhasePanel(state.phase);
+
+      if (state.phase === 'forecast') {
+        renderForecast(state.weather, state.trackMode);
+      }
+
+      if (state.phase === 'lobby') {
+        document.getElementById('weather-badge').classList.add('hidden');
+        confettiFired = false;
+      }
+
+      if (state.phase === 'betting') {
+        document.getElementById('countdown-num').innerText = state.countdown;
+      }
+
+      if (state.phase === 'racing' || state.phase === 'finished') {
+        state.dinos.forEach((d) => {
+          const runner = document.getElementById('runner-' + d.id);
+          const statusEl = document.getElementById('status-' + d.id);
+          if (!runner) return;
+          const pct = Math.min(96, (d.position / state.trackLength) * 92 + 2);
+          runner.style.left = pct + '%';
+
+          if (d.status) {
+            statusEl.classList.remove('hidden');
+            const map = {
+              slip: ['bg-red-600', '미끄덩!'],
+              panic: ['bg-orange-500', '패닉!'],
+              buff: ['bg-emerald-500', '버프!'],
+              stunned: ['bg-purple-600', '기절'],
+            };
+            const [cls, txt] = map[d.status] || ['bg-gray-600', ''];
+            statusEl.className = 'status-badge ' + cls + ' text-white';
+            statusEl.innerText = txt;
+          } else {
+            statusEl.classList.add('hidden');
+          }
+        });
+      }
+
+      if (state.phase === 'finished' && state.results) {
+        const medals = ['👑', '🥈', '🥉', '4️⃣'];
+        document.getElementById('result-list').innerHTML = state.results.map((r, i) => `
+          <div class="flex items-center justify-between bg-gray-800/60 rounded-xl px-4 py-2">
+            <span>${medals[i] || (i+1)} ${r.emoji} ${r.name}</span>
+            <span class="text-amber-400 font-bold">${r.position}m</span>
+          </div>
+        `).join('');
+
+        if (!confettiFired) {
+          confettiFired = true;
+          fireConfetti();
+          playFanfare();
+        }
+      }
+
+      const commentaryList = document.getElementById('commentary-list');
+      commentaryList.innerHTML = state.commentary.map((c) => `<div class="commentary-item text-amber-200">${c.text}</div>`).join('');
+
+      const feedList = document.getElementById('feed-list');
+      feedList.innerHTML = state.feed.map((f) => `<div class="feed-item text-gray-300">${f.text}</div>`).join('');
+    });
+  </script>
+</body>
+</html>

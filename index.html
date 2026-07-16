@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>🦖 Dino Derby - 참가</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: -apple-system, 'Pretendard', sans-serif; background: #0b0f19; color:#f3f4f6; }
+  .dino-card { transition: all 0.15s ease; }
+  .dino-card.selected { border-color:#f59e0b !important; background: rgba(245,158,11,0.12) !important; transform: scale(1.02); }
+  .tap-btn:active { transform: scale(0.94); }
+  .cooldown-overlay { position:absolute; inset:0; background: rgba(0,0,0,0.55); display:flex; align-items:center; justify-content:center; font-weight:900; font-size:1.1rem; border-radius:inherit; }
+  .mini-lane { position:relative; height:30px; background: linear-gradient(90deg,#1a2f1a,#0f1f0f); border-radius:8px; overflow:hidden; border:1px solid #2d4a2d; }
+  .mini-lane::after { content:''; position:absolute; right:6%; top:0; bottom:0; width:2px; background: repeating-linear-gradient(0deg,#fff,#fff 4px,#000 4px,#000 8px); }
+  .mini-runner { position:absolute; top:50%; transform: translateY(-50%); font-size:1.1rem; transition: left 0.32s linear; }
+  @keyframes meteorFlash { 0%,100% { background-color: transparent; } 50% { background-color: rgba(220,38,38,0.35); } }
+  body.meteor-warning { animation: meteorFlash 0.4s ease-in-out 2; }
+</style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 입장 화면 -->
+  <div id="join-screen" class="flex-1 flex flex-col items-center justify-center p-6">
+    <div class="text-5xl mb-3">🦖🦕🦴🐊</div>
+    <h1 class="text-2xl font-black text-amber-400 mb-1">DINO DERBY</h1>
+    <p class="text-xs text-gray-500 mb-8">사내 공룡경주 이벤트에 참가하세요</p>
+    <input id="name-input" type="text" maxlength="12" placeholder="닉네임 입력 (예: 지연)" class="w-full max-w-xs bg-gray-900 border border-gray-700 rounded-xl px-4 py-3.5 text-center focus:outline-none focus:ring-2 focus:ring-amber-500 mb-3">
+    <button onclick="joinGame()" class="w-full max-w-xs bg-gradient-to-r from-amber-500 to-red-500 text-gray-950 font-black py-3.5 rounded-xl shadow-lg tap-btn">
+      입장하기
+    </button>
+  </div>
+
+  <!-- 메인 화면 (입장 후) -->
+  <div id="main-screen" class="hidden flex-1 flex flex-col p-4 max-w-md mx-auto w-full">
+    <div class="flex items-center justify-between mb-4">
+      <p class="text-sm text-gray-400">👋 <span id="my-name" class="text-amber-400 font-bold"></span>님</p>
+      <div id="phase-chip" class="bg-gray-800 border border-gray-700 rounded-full px-3 py-1 text-xs font-bold text-amber-300">대기중</div>
+    </div>
+
+    <!-- 🌤️ 날씨/트랙 예고 배너 -->
+    <div id="forecast-banner" class="hidden bg-gray-900/70 border border-amber-500/30 rounded-2xl p-3 mb-3 text-center text-xs">
+      <span id="forecast-banner-text" class="font-bold text-amber-300"></span>
+    </div>
+
+    <!-- 베팅(공룡선택) 패널 -->
+    <div id="pick-panel" class="space-y-3">
+      <p class="text-xs text-gray-500 mb-1">누구에게 배팅할까요? 탭해서 선택하세요.</p>
+      <div id="dino-pick-list" class="grid grid-cols-1 gap-3"></div>
+    </div>
+
+    <!-- 카운트다운 -->
+    <div id="countdown-block" class="hidden text-center py-10">
+      <p class="text-gray-400 mb-2">베팅 마감까지</p>
+      <p id="pick-countdown" class="text-7xl font-black text-red-500">5</p>
+    </div>
+
+    <!-- 레이스 진행중: 응원/야유 -->
+    <div id="race-controls" class="hidden flex-1 flex flex-col">
+      <div id="mobile-track" class="space-y-2 mb-4"></div>
+
+      <div class="bg-gray-900/70 border border-gray-800 rounded-2xl p-4 mb-4 text-center">
+        <p class="text-xs text-gray-500 mb-1">내가 배팅한 공룡</p>
+        <p id="my-dino-label" class="text-lg font-black text-amber-400">-</p>
+        <p id="my-dino-pos" class="text-xs text-gray-400 mt-1"></p>
+      </div>
+
+      <button id="cheer-btn" onclick="doCheer()" class="relative overflow-hidden w-full bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-black text-xl py-6 rounded-2xl shadow-lg tap-btn mb-4">
+        📣 응원하기 (+5m)
+        <div id="cheer-cooldown" class="cooldown-overlay hidden"></div>
+      </button>
+
+      <p class="text-xs text-gray-500 mb-2 text-center">다른 공룡에게 야유 보내기 (공룡마다 미끄러질 확률이 달라요!)</p>
+      <div id="boo-target-list" class="grid grid-cols-3 gap-2"></div>
+
+      <div class="mt-4 bg-gray-900/50 border border-gray-800 rounded-xl p-3 max-h-32 overflow-y-auto">
+        <div id="mini-feed" class="space-y-1 text-[11px] text-gray-400"></div>
+      </div>
+    </div>
+
+    <!-- 결과 -->
+    <div id="finish-block" class="hidden text-center py-8">
+      <p class="text-2xl mb-4">🏆 레이스 종료!</p>
+      <div id="finish-result" class="space-y-2 text-left"></div>
+      <p class="text-xs text-gray-500 mt-6">진행자가 새 레이스를 시작할 때까지 기다려주세요...</p>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    let dinoRoster = [];
+    let myDinoId = null;
+    let myName = null;
+    let lastRoster = [];
+    let currentPhase = 'lobby';
+    let cheerCooldownTimer = null;
+    let booCooldownUntil = 0;
+
+    function joinGame() {
+      const name = document.getElementById('name-input').value.trim();
+      if (!name) { alert('닉네임을 입력해주세요!'); return; }
+      myName = name;
+      const btn = document.querySelector('#join-screen button');
+      btn.innerText = '입장 중...';
+      btn.disabled = true;
+
+      socket.emit('join', { name }, (res) => {
+        btn.innerText = '입장하기';
+        btn.disabled = false;
+        document.getElementById('my-name').innerText = (res && res.name) || name;
+        document.getElementById('join-screen').classList.add('hidden');
+        document.getElementById('main-screen').classList.remove('hidden');
+      });
+    }
+
+    // 폰 네트워크가 잠깐 끊겼다가 재연결되면 소켓 id가 바뀌어서 서버가 참가자 정보를 잃어버림 -> 자동으로 재참가 처리
+    socket.on('connect', () => {
+      if (myName) {
+        socket.emit('join', { name: myName }, () => {
+          if (myDinoId) {
+            socket.emit('chooseDino', { dinoId: myDinoId }); // 고르고 있던 공룡도 재등록
+          }
+        });
+      }
+    });
+
+    socket.on('dinoRoster', (roster) => {
+      dinoRoster = roster;
+      renderPickList();
+      renderBooTargets();
+      buildMobileTrack();
+    });
+
+    function renderPickList() {
+      const list = document.getElementById('dino-pick-list');
+      list.innerHTML = dinoRoster.map((d) => `
+        <button onclick="pickDino('${d.id}')" id="pick-${d.id}" class="dino-card text-left bg-gray-900 border-2 border-gray-800 rounded-2xl p-4 tap-btn">
+          <div class="flex items-center gap-3 mb-1">
+            <span class="text-3xl">${d.emoji}</span>
+            <span class="font-black text-lg">${d.name}</span>
+            <span id="pick-check-${d.id}" class="ml-auto text-2xl hidden">✅</span>
+          </div>
+          <p class="text-[11px] text-gray-500">${d.personality.join(' · ')}</p>
+          <p id="taken-label-${d.id}" class="text-[11px] text-red-400 font-bold mt-1 hidden"></p>
+        </button>
+      `).join('');
+      updateDinoAvailability(lastRoster);
+    }
+
+    function renderBooTargets() {
+      const list = document.getElementById('boo-target-list');
+      list.innerHTML = dinoRoster.map((d) => `
+        <button onclick="doBoo('${d.id}')" id="boo-${d.id}" class="relative bg-gray-800 border border-gray-700 rounded-xl py-3 text-center tap-btn">
+          <div class="text-xl">${d.emoji}</div>
+          <div class="text-[10px] text-gray-400">${d.name}</div>
+          <div id="boo-pct-${d.id}" class="text-[9px] text-red-400 font-bold"></div>
+          <div id="boo-cooldown-${d.id}" class="cooldown-overlay hidden text-xs"></div>
+        </button>
+      `).join('');
+      updateBooPercents();
+    }
+
+    let liveConfig = null;
+    socket.on('configUpdate', (cfg) => {
+      liveConfig = cfg;
+      updateBooPercents();
+    });
+
+    function updateBooPercents() {
+      if (!liveConfig) return;
+      dinoRoster.forEach((d) => {
+        const el = document.getElementById('boo-pct-' + d.id);
+        if (!el) return;
+        const stat = liveConfig.dinoStats && liveConfig.dinoStats[d.id];
+        const chance = (stat && typeof stat.booPanicChance === 'number') ? stat.booPanicChance : liveConfig.booDefaultSlipChance;
+        el.innerText = Math.round(chance * 100) + '%';
+      });
+    }
+
+    // --- 미니 레이스 트랙 (참가자 폰 화면에도 레이스가 보이도록) ---
+    function buildMobileTrack() {
+      const container = document.getElementById('mobile-track');
+      container.innerHTML = dinoRoster.map((d) => `
+        <div class="mini-lane" id="mlane-${d.id}">
+          <div class="mini-runner" id="mrunner-${d.id}" style="left:2%;">${d.emoji}</div>
+        </div>
+      `).join('');
+    }
+
+    function updateMobileTrack(state) {
+      state.dinos.forEach((d) => {
+        const runner = document.getElementById('mrunner-' + d.id);
+        if (!runner) return;
+        const pct = Math.min(96, (d.position / state.trackLength) * 92 + 2);
+        runner.style.left = pct + '%';
+      });
+    }
+
+    function showPickToast(text, isError) {
+      let toast = document.getElementById('pick-toast');
+      if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'pick-toast';
+        toast.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:50;padding:10px 20px;border-radius:9999px;font-weight:800;font-size:0.85rem;transition:opacity 0.3s;';
+        document.body.appendChild(toast);
+      }
+      toast.style.background = isError ? '#dc2626' : '#059669';
+      toast.style.color = '#fff';
+      toast.innerText = text;
+      toast.style.opacity = '1';
+      clearTimeout(toast._hideTimer);
+      toast._hideTimer = setTimeout(() => { toast.style.opacity = '0'; }, 1800);
+    }
+
+    function pickDino(dinoId) {
+      if (currentPhase !== 'lobby' && currentPhase !== 'forecast' && currentPhase !== 'betting') {
+        showPickToast('지금은 베팅할 수 없는 단계예요', true);
+        return;
+      }
+      const roster = dinoRoster.find((d) => d.id === dinoId);
+
+      socket.emit('chooseDino', { dinoId }, (res) => {
+        if (res && res.ok) {
+          myDinoId = dinoId;
+          document.querySelectorAll('.dino-card').forEach((el) => el.classList.remove('selected'));
+          document.querySelectorAll('[id^="pick-check-"]').forEach((el) => el.classList.add('hidden'));
+          document.getElementById('pick-' + dinoId).classList.add('selected');
+          document.getElementById('pick-check-' + dinoId).classList.remove('hidden');
+          if (navigator.vibrate) navigator.vibrate(40);
+          showPickToast(`${roster ? roster.emoji + ' ' + roster.name : ''}에게 배팅 완료!`, false);
+        } else {
+          const reasonMap = {
+            not_joined: '아직 입장 처리가 안 됐어요. 잠시 후 다시 시도해주세요.',
+            wrong_phase: '지금은 베팅할 수 없는 단계예요',
+            invalid_dino: '알 수 없는 공룡이에요',
+            dino_taken: `이미 ${(res && res.takenByName) || '다른 분'}님이 배팅한 공룡이에요`,
+          };
+          showPickToast(reasonMap[(res && res.reason)] || '선택에 실패했어요, 다시 시도해주세요', true);
+        }
+      });
+    }
+
+    // 서버가 보내주는 참가자 명단(roster) 기준으로, 이미 다른 사람이 배팅한 공룡은 선택 불가로 표시
+    function updateDinoAvailability(roster) {
+      lastRoster = roster || [];
+      dinoRoster.forEach((d) => {
+        const btn = document.getElementById('pick-' + d.id);
+        const label = document.getElementById('taken-label-' + d.id);
+        if (!btn || !label) return;
+
+        const takenEntry = lastRoster.find((p) => p.dinoId === d.id && p.name !== myName);
+        if (d.id === myDinoId) {
+          btn.disabled = false;
+          btn.classList.remove('opacity-40');
+          label.classList.add('hidden');
+        } else if (takenEntry) {
+          btn.disabled = true;
+          btn.classList.add('opacity-40');
+          label.innerText = `🔒 ${takenEntry.name}님이 배팅함`;
+          label.classList.remove('hidden');
+        } else {
+          btn.disabled = false;
+          btn.classList.remove('opacity-40');
+          label.classList.add('hidden');
+        }
+      });
+    }
+
+    function doCheer() {
+      if (!myDinoId) { alert('먼저 공룡을 선택해주세요!'); return; }
+      socket.emit('cheer');
+      startCooldownOverlay('cheer-cooldown', 3500, document.getElementById('cheer-btn'));
+    }
+
+    function doBoo(targetDinoId) {
+      if (targetDinoId === myDinoId) return;
+      socket.emit('boo', { targetDinoId });
+      startCooldownOverlay('boo-cooldown-' + targetDinoId, 5000, document.getElementById('boo-' + targetDinoId));
+      document.querySelectorAll('[id^="boo-cooldown-"]').forEach((el) => {
+        // 다른 대상들도 동일 쿨다운 적용 (한번 야유하면 잠깐 전체 쉬는 구조)
+      });
+    }
+
+    function startCooldownOverlay(elId, ms, btnEl) {
+      const overlay = document.getElementById(elId);
+      if (!overlay) return;
+      let remain = Math.ceil(ms / 1000);
+      overlay.classList.remove('hidden');
+      overlay.innerText = remain + 's';
+      btnEl.style.opacity = '0.6';
+      const timer = setInterval(() => {
+        remain -= 1;
+        if (remain <= 0) {
+          clearInterval(timer);
+          overlay.classList.add('hidden');
+          btnEl.style.opacity = '1';
+        } else {
+          overlay.innerText = remain + 's';
+        }
+      }, 1000);
+    }
+
+    function setPhaseUI(phase) {
+      currentPhase = phase;
+      const labels = { lobby: '참가자 모집중', forecast: '📢 오늘의 예고', betting: '베팅 마감중', racing: '🔥 레이스중', finished: '🏆 종료' };
+      document.getElementById('phase-chip').innerText = labels[phase] || phase;
+
+      document.getElementById('pick-panel').classList.toggle('hidden', phase === 'racing' || phase === 'finished' || phase === 'betting');
+      document.getElementById('countdown-block').classList.toggle('hidden', phase !== 'betting');
+      document.getElementById('race-controls').classList.toggle('hidden', phase !== 'racing');
+      document.getElementById('finish-block').classList.toggle('hidden', phase !== 'finished');
+
+      if (phase === 'lobby') {
+        myDinoId = null;
+        document.querySelectorAll('.dino-card').forEach((el) => el.classList.remove('selected'));
+      }
+    }
+
+    socket.on('state', (state) => {
+      setPhaseUI(state.phase);
+
+      if (state.phase === 'lobby' || state.phase === 'forecast' || state.phase === 'betting') {
+        updateDinoAvailability(state.roster);
+      }
+
+      if (state.weather && state.trackMode) {
+        const banner = document.getElementById('forecast-banner');
+        document.getElementById('forecast-banner-text').innerText =
+          `${state.weather.emoji} ${state.weather.label} · ${state.trackMode.emoji} ${state.trackMode.label} (약 ${state.trackMode.targetSeconds}초)`;
+        banner.classList.remove('hidden');
+      }
+
+      if (state.phase === 'lobby') {
+        document.getElementById('forecast-banner').classList.add('hidden');
+      }
+
+      if (state.phase === 'betting') {
+        document.getElementById('pick-countdown').innerText = state.countdown;
+      }
+
+      if (state.phase === 'racing') {
+        updateMobileTrack(state);
+      }
+
+      if (state.meteorWarning) {
+        document.body.classList.remove('meteor-warning');
+        void document.body.offsetWidth; // 리플로우 강제 (애니메이션 재시작용)
+        document.body.classList.add('meteor-warning');
+        if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
+      }
+
+      if (state.phase === 'racing' && myDinoId) {
+        const mine = state.dinos.find((d) => d.id === myDinoId);
+        if (mine) {
+          const roster = dinoRoster.find((d) => d.id === myDinoId);
+          document.getElementById('my-dino-label').innerText = (roster ? roster.emoji + ' ' + roster.name : myDinoId);
+          document.getElementById('my-dino-pos').innerText = Math.round(mine.position) + 'm / ' + state.trackLength + 'm';
+        }
+      }
+
+      if (state.phase === 'finished' && state.results) {
+        const medals = ['👑', '🥈', '🥉', '4️⃣'];
+        document.getElementById('finish-result').innerHTML = state.results.map((r, i) => `
+          <div class="flex items-center justify-between bg-gray-800/60 rounded-xl px-4 py-2">
+            <span>${medals[i] || (i+1)} ${r.emoji} ${r.name}</span>
+            <span class="text-amber-400 font-bold text-sm">${r.position}m</span>
+          </div>
+        `).join('');
+      }
+
+      const miniFeed = document.getElementById('mini-feed');
+      miniFeed.innerHTML = state.feed.slice(0, 8).map((f) => `<div>${f.text}</div>`).join('');
+    });
+  </script>
+</body>
+</html>

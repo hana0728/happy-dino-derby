@@ -1,0 +1,16 @@
+{
+  "name": "dino-derby",
+  "version": "1.0.0",
+  "description": "사내 이벤트용 실시간 공룡 경주 (Dino Derby)",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "socket.io": "^4.7.5"
+  }
+}
